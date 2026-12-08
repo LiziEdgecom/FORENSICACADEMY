@@ -27,13 +27,28 @@ export default function App() {
   const [authMessage, setAuthMessage] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
   const [userEmail, setUserEmail] = useState<string | null>(null)
+  const [authReady, setAuthReady] = useState(!supabase)
   const [toast, setToast] = useState('')
 
   useEffect(() => { save('roadmap', roadmap) }, [roadmap])
   useEffect(() => { save('sessions', sessions) }, [sessions])
   useEffect(() => { save('notes', notes) }, [notes])
   useEffect(() => { if (!runningSince) return; const id = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id) }, [runningSince])
-  useEffect(() => { if (!supabase) return; void supabase.auth.getSession().then(({ data }) => setUserEmail(data.session?.user.email ?? null)); const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setUserEmail(session?.user.email ?? null)); return () => subscription.unsubscribe() }, [])
+  useEffect(() => {
+    if (!supabase) return
+    let active = true
+    void supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return
+      if (error) setAuthMessage('Pri overovaní prihlásenia nastala chyba. Obnov stránku a skús to znova.')
+      setUserEmail(data.session?.user.email ?? null)
+      setAuthReady(true)
+    }).catch(() => { if (active) setAuthReady(true) })
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUserEmail(session?.user.email ?? null)
+      setAuthReady(true)
+    })
+    return () => { active = false; subscription.unsubscribe() }
+  }, [])
   useEffect(() => { if (toast) { const id = window.setTimeout(() => setToast(''), 2600); return () => clearTimeout(id) } }, [toast])
 
   const lessons = roadmap.flatMap(section => section.lessons)
@@ -59,7 +74,20 @@ export default function App() {
   const exportJson = () => { const blob = new Blob([JSON.stringify({ version: 1, exportedAt: new Date().toISOString(), roadmap, sessions, notes }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = 'forensic-academy-zaloha.json'; a.click(); URL.revokeObjectURL(a.href) }
   const importJson = async (file?: File) => { if (!file) return; try { const data = JSON.parse(await file.text()) as { roadmap?: Section[]; sessions?: Session[]; notes?: Note[] }; if (!Array.isArray(data.roadmap) || !Array.isArray(data.sessions) || !Array.isArray(data.notes)) throw new Error('Neplatný formát'); if (!window.confirm('Import zlúči nové záznamy s existujúcimi. Pokračovať?')) return; setRoadmap(old => [...old, ...data.roadmap!.filter(s => !old.some(x => x.id === s.id))]); setSessions(old => [...data.sessions!.filter(s => !old.some(x => x.id === s.id)), ...old]); setNotes(old => [...data.notes!.filter(n => !old.some(x => x.id === n.id)), ...old]); setToast('Záloha bola importovaná') } catch { setToast('Import zlyhal: súbor nemá platný formát') } }
   const exportCsv = () => { const rows = [['Dátum', 'Lekcia', 'Minúty'], ...sessions.map(s => [new Date(s.startedAt).toLocaleDateString('sk-SK'), s.lesson, String(s.duration)])]; const csv = '\ufeff' + rows.map(row => row.map(cell => `"${cell.replaceAll('"', '""')}"`).join(';')).join('\n'); const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' })); a.download = 'studijne-relacie.csv'; a.click(); URL.revokeObjectURL(a.href) }
-  const signIn = async () => { const client = supabase; if (!client) { setAuthMessage('Najprv nastav Supabase URL a publishable key v .env.local.'); return } setAuthBusy(true); const result = await client.auth.signInWithOtp({ email: authEmail }); setAuthMessage(result.error?.message ?? 'Prihlasovací odkaz sme odoslali na e-mail. Pri prvom prihlásení sa účet vytvorí.'); setAuthBusy(false) }
+  const signIn = async () => {
+    const client = supabase
+    if (!client) return
+    setAuthBusy(true)
+    const { error } = await client.auth.signInWithOtp({
+      email: authEmail.trim(),
+      options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
+    })
+    setAuthMessage(error ? 'Prihlásenie sa nepodarilo. Skontroluj e-mail alebo to skús znova.' : 'Ak e-mail patrí k povolenému účtu, poslali sme naň prihlasovací odkaz.')
+    setAuthBusy(false)
+  }
+
+  if (!authReady) return <main className="auth-screen"><section className="auth-card"><div className="brand-mark"><Shield size={22}/></div><p>Overujem zabezpečené prihlásenie…</p></section></main>
+  if (!supabase || !userEmail) return <main className="auth-screen"><section className="auth-card" aria-labelledby="auth-title"><div className="brand-mark"><Shield size={22}/></div><div className="eyebrow"><span className="live-dot"/> SÚKROMNÝ PRACOVNÝ PRIESTOR</div><h1 id="auth-title">Forensic <em>Academy</em></h1><p>{!supabase ? 'Prihlasovanie momentálne nie je dostupné. Konfigurácia Supabase chýba.' : 'Na pokračovanie sa prihlás cez svoj povolený e-mailový účet.'}</p>{supabase && <><label className="form-label">E-MAIL<input type="email" autoComplete="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !authBusy && authEmail.includes('@')) void signIn() }} placeholder="meno@example.sk"/></label><button className="primary-button auth-submit" disabled={authBusy || !authEmail.includes('@')} onClick={() => void signIn()}>{authBusy ? 'Odosielam…' : 'Poslať prihlasovací odkaz'}</button>{authMessage && <p className="form-hint" role="status">{authMessage}</p>}<p className="auth-footnote">Prístup je dostupný iba pre existujúce účty. Ak je toto tvoj prvý vstup, účet musí najprv vytvoriť správca projektu Supabase.</p></>}</section></main>
 
   const iconFor = (item: string) => ({ 'Prehľad': LayoutDashboard, 'Roadmapa': BookOpen, 'Študijný denník': Clock3, 'Poznámky': FileText, 'Nastavenia': Target }[item] ?? LayoutDashboard)
   const nav = (mobile = false) => <>{navItems.map(item => { const Icon = iconFor(item); return <button key={item} className={`nav-item ${page === item ? 'active' : ''} ${mobile ? 'mobile-nav-item' : ''}`} onClick={() => { setPage(item); setMenuOpen(false) }}><Icon size={18}/><span>{item}</span>{item === 'Roadmapa' && <span className="nav-count">{lessons.length}</span>}</button> })}</>
