@@ -23,7 +23,7 @@ export default function App() {
   const [draft, setDraft] = useState('')
   const [selectedLesson, setSelectedLesson] = useState('Zásady digitálnej forenziky')
   const [menuOpen, setMenuOpen] = useState(false)
-  const [authEmail, setAuthEmail] = useState('')
+  const [authEmail, setAuthEmail] = useState(() => localStorage.getItem('fa27-auth-email') ?? '')
   const [authMessage, setAuthMessage] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
   const [userEmail, setUserEmail] = useState<string | null>(null)
@@ -35,16 +35,30 @@ export default function App() {
   useEffect(() => { save('notes', notes) }, [notes])
   useEffect(() => { if (!runningSince) return; const id = window.setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(id) }, [runningSince])
   useEffect(() => {
+    const params = new URLSearchParams(window.location.hash.slice(1))
+    const errorCode = params.get('error_code')
+    if (!params.has('error') && !errorCode) return
+
+    const savedEmail = localStorage.getItem('fa27-auth-email')
+    if (savedEmail) setAuthEmail(savedEmail)
+    setAuthMessage(errorCode === 'otp_expired'
+      ? 'Tento prihlasovací odkaz už bol použitý alebo vypršal. Zadaj e-mail a pošli si nový odkaz; otvor iba ten najnovší.'
+      : 'Supabase odmietol prihlasovací odkaz. Pošli si nový odkaz a skús ho otvoriť znova.')
+    window.history.replaceState(window.history.state, '', `${window.location.pathname}${window.location.search}`)
+  }, [])
+  useEffect(() => {
     if (!supabase) return
     let active = true
     void supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return
       if (error) setAuthMessage('Pri overovaní prihlásenia nastala chyba. Obnov stránku a skús to znova.')
       setUserEmail(data.session?.user.email ?? null)
+      if (data.session?.user.email) localStorage.removeItem('fa27-auth-email')
       setAuthReady(true)
     }).catch(() => { if (active) setAuthReady(true) })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => {
       setUserEmail(session?.user.email ?? null)
+      if (session?.user.email) localStorage.removeItem('fa27-auth-email')
       setAuthReady(true)
     })
     return () => { active = false; subscription.unsubscribe() }
@@ -77,13 +91,31 @@ export default function App() {
   const signIn = async () => {
     const client = supabase
     if (!client) return
+    const email = authEmail.trim()
+    localStorage.setItem('fa27-auth-email', email)
     setAuthBusy(true)
-    const { error } = await client.auth.signInWithOtp({
-      email: authEmail.trim(),
-      options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
-    })
-    setAuthMessage(error ? 'Prihlásenie sa nepodarilo. Skontroluj e-mail alebo to skús znova.' : 'Ak e-mail patrí k povolenému účtu, poslali sme naň prihlasovací odkaz.')
-    setAuthBusy(false)
+    try {
+      const { error } = await client.auth.signInWithOtp({
+        email,
+        options: { shouldCreateUser: false, emailRedirectTo: window.location.origin },
+      })
+      if (error) {
+        const detail = error.message.toLowerCase()
+        setAuthMessage(error.status === 429 || detail.includes('rate limit')
+          ? 'Supabase dočasne obmedzil odosielanie e-mailov. Počkaj chvíľu a skús to znova.'
+          : detail.includes('redirect')
+            ? 'Návratová adresa aplikácie nie je v Supabase povolená.'
+            : detail.includes('user not found')
+              ? 'Tento e-mail nemá vytvorený účet v Supabase.'
+              : 'Odkaz sa nepodarilo odoslať. Skontroluj pripojenie a skús to znova.')
+      } else {
+        setAuthMessage('Prihlasovací odkaz sme poslali. Otvor najnovší e-mail od Supabase — každý odkaz funguje iba raz.')
+      }
+    } catch {
+      setAuthMessage('Supabase sa nepodarilo kontaktovať. Skontroluj internetové pripojenie a skús to znova.')
+    } finally {
+      setAuthBusy(false)
+    }
   }
 
   if (!authReady) return <main className="auth-screen"><section className="auth-card"><div className="brand-mark"><Shield size={22}/></div><p>Overujem zabezpečené prihlásenie…</p></section></main>
