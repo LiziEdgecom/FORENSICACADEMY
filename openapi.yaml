@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: Forensic Academy API
+  version: 1.0.0
+  description: Návrhový kontrakt API pre Fázu 2. Server v MVP ešte nie je nasadený.
+servers:
+  - url: https://example.invalid/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /roadmap:
+    get:
+      summary: Čítať študijnú roadmapu
+      operationId: getRoadmap
+      responses:
+        '200':
+          description: Roadmapa používateľa
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Roadmap' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /roadmap/change-requests:
+    post:
+      summary: Vytvoriť návrh zmeny roadmapy
+      operationId: proposeRoadmapChange
+      x-required-scopes: [roadmap:propose]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChangeRequestInput' }
+      responses:
+        '202':
+          description: Návrh čaká na schválenie používateľom
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChangeRequest' }
+        '400': { description: Neplatný vstup }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { description: Prekročený limit požiadaviek }
+  /progress:
+    get:
+      summary: Čítať súhrn študijného progresu
+      operationId: getProgress
+      responses:
+        '200':
+          description: Súhrn bez citlivých poznámok
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Progress' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+  /skills:
+    get:
+      summary: Čítať používateľom potvrdené schopnosti
+      operationId: getSkills
+      responses:
+        '200':
+          description: Skill Matrix
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Skill' } }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT alebo obmedzený API token
+  responses:
+    Unauthorized:
+      description: Chýbajúce, neplatné alebo nedostatočne oprávnené prihlásenie
+  schemas:
+    Roadmap:
+      type: object
+      required: [sections]
+      properties:
+        sections: { type: array, items: { $ref: '#/components/schemas/Section' } }
+        updated_at: { type: string, format: date-time }
+    Section:
+      type: object
+      required: [id, title, modules]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        description: { type: [string, 'null'] }
+        priority: { type: integer, minimum: 0 }
+        modules: { type: array, items: { $ref: '#/components/schemas/Module' } }
+    Module:
+      type: object
+      required: [id, title, lessons]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 160 }
+        lessons: { type: array, items: { $ref: '#/components/schemas/Lesson' } }
+    Lesson:
+      type: object
+      required: [id, title, status]
+      properties:
+        id: { type: string, format: uuid }
+        title: { type: string, minLength: 1, maxLength: 200 }
+        description: { type: [string, 'null'] }
+        priority: { type: integer, minimum: 0 }
+        estimated_minutes: { type: [integer, 'null'], minimum: 0 }
+        status: { type: string, enum: [planned, in_progress, completed, archived] }
+        skills: { type: array, items: { type: string, format: uuid } }
+    ChangeRequestInput:
+      type: object
+      required: [operation, payload]
+      properties:
+        operation: { type: string, enum: [module.create, lesson.create, lesson.update, lesson.reorder, resource.create] }
+        payload: { type: object, additionalProperties: true }
+        rationale: { type: string, maxLength: 2000 }
+    ChangeRequest:
+      allOf:
+        - $ref: '#/components/schemas/ChangeRequestInput'
+        - type: object
+          required: [id, status, created_at]
+          properties:
+            id: { type: string, format: uuid }
+            status: { type: string, enum: [pending, approved, rejected, applied] }
+            created_at: { type: string, format: date-time }
+    Progress:
+      type: object
+      properties:
+        completed_lessons: { type: integer, minimum: 0 }
+        tracked_minutes: { type: integer, minimum: 0 }
+        sessions_count: { type: integer, minimum: 0 }
+    Skill:
+      type: object
+      required: [id, name, confirmed_level]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        confirmed_level: { type: integer, minimum: 0, maximum: 5, description: Potvrdzuje používateľ na základe praktických výsledkov. }
+        evidence: { type: array, items: { type: string } }
