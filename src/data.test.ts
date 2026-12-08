@@ -3,8 +3,13 @@ import { initialRoadmap } from './data'
 
 describe('initial study roadmap', () => {
   it('starts with the requested forensic-first focus', () => {
-    expect(initialRoadmap[0].title).toBe('Digitálna forenzika')
+    expect(initialRoadmap[0].title).toBe('Computer Forensics')
     expect(initialRoadmap[0].lessons[0].status).toBe('in-progress')
+  })
+
+  it('includes all 22 requested study areas', () => {
+    expect(initialRoadmap).toHaveLength(22)
+    expect(initialRoadmap.some(section => section.title === 'SOC & Security Operations')).toBe(true)
   })
 
   it('uses unique ids and valid durations for every lesson', () => {

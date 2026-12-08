@@ -1,7 +1,7 @@
 export type Lesson = { id: string; title: string; description: string; minutes: number; status: 'done' | 'in-progress' | 'planned'; priority: number }
 export type Section = { id: string; title: string; description: string; lessons: Lesson[] }
 export const initialRoadmap: Section[] = [
-  { id: 'forensics', title: 'Digitálna forenzika', description: 'Základy práce s digitálnymi dôkazmi a forenzným procesom.', lessons: [
+  { id: 'forensics', title: 'Computer Forensics', description: 'Základy práce s digitálnymi dôkazmi a forenzným procesom.', lessons: [
     { id: 'forensics-1', title: 'Zásady digitálnej forenziky', description: 'Integrita dôkazov, dokumentácia, opakovateľnosť a reťazec zaistenia.', minutes: 60, status: 'in-progress', priority: 1 },
     { id: 'forensics-2', title: 'Forenzné obrazy a hashovanie', description: 'Bitové kópie, SHA-256 a overovanie integrity pracovnej kópie.', minutes: 75, status: 'planned', priority: 2 },
     { id: 'forensics-3', title: 'Základy práce s Autopsy', description: 'Bezpečná analýza autorizovaného testovacieho obrazu.', minutes: 90, status: 'planned', priority: 3 },
@@ -13,6 +13,7 @@ export const initialRoadmap: Section[] = [
   { id: 'incident', title: 'Incident Response', description: 'Základy reakcie na incidenty a vyšetrovania koncových zariadení.', lessons: [
     { id: 'incident-1', title: 'Životný cyklus reakcie na incident', description: 'Príprava, identifikácia, zadržanie, obnova a poučenia.', minutes: 60, status: 'planned', priority: 6 },
   ] },
+  { id: 'soc', title: 'SOC & Security Operations', description: 'Základy monitorovania bezpečnosti a práce v SOC.', lessons: [] },
   { id: 'security', title: 'Cybersecurity Fundamentals', description: 'Základné bezpečnostné princípy a sieťové základy.', lessons: [
     { id: 'security-1', title: 'Základy sietí a bezpečnostných protokolov', description: 'TCP/IP, DNS, HTTP(S) a bežné bezpečnostné pojmy.', minutes: 60, status: 'planned', priority: 7 },
   ] },
