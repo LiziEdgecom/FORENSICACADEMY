@@ -106,11 +106,17 @@ export default function App() {
       const { error } = await client.auth.signInWithPassword({ email, password: authPassword })
       if (error) {
         const detail = error.message.toLowerCase()
-        setAuthMessage(detail.includes('invalid login credentials')
-          ? 'Nesprávny e-mail alebo heslo. Ak sa prihlasuješ prvýkrát, najprv si nastav heslo cez „Zabudnuté heslo“. '
-          : detail.includes('email not confirmed')
-            ? 'E-mail ešte nie je potvrdený. Otvor potvrdzovací e-mail od Supabase a skús to znova.'
-            : 'Prihlásenie sa nepodarilo. Skontroluj internetové pripojenie a skús to znova.')
+        const code = error.code?.toLowerCase() ?? ''
+        const isInvalidCredentials = code.includes('invalid_credentials') || detail.includes('invalid login credentials')
+        const isUnconfirmed = code.includes('email_not_confirmed') || detail.includes('email not confirmed')
+        const isRateLimited = error.status === 429 || code.includes('rate_limit') || detail.includes('too many requests')
+        setAuthMessage(isInvalidCredentials
+          ? 'Supabase odmietol e-mail alebo heslo. Skontroluj, že heslo bolo uložené pri tomto účte a že sa prihlasuješ správnym e-mailom.'
+          : isUnconfirmed
+            ? 'E-mail ešte nie je potvrdený. V Supabase otvor Authentication → Users, vyber účet a potvrď e-mail.'
+            : isRateLimited
+              ? 'Supabase dočasne obmedzil prihlasovanie po viacerých pokusoch. Počkaj chvíľu a skús to raz znova.'
+              : `Supabase prihlásenie odmietol${error.status ? ` (HTTP ${error.status})` : ''}${error.code ? ` [${error.code}]` : ''}: ${error.message}`)
       } else setAuthMessage('')
     } catch {
       setAuthMessage('Supabase sa nepodarilo kontaktovať. Skontroluj internetové pripojenie a skús to znova.')
