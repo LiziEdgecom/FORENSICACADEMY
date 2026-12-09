@@ -126,9 +126,15 @@ export default function App() {
     setAuthBusy(true)
     try {
       const { error } = await client.auth.resetPasswordForEmail(email, { redirectTo: window.location.origin })
-      setAuthMessage(error
-        ? error.status === 429 ? 'Príliš veľa pokusov. Počkaj chvíľu a skús to znova.' : 'E-mail na obnovu hesla sa nepodarilo odoslať.'
-        : 'Poslali sme e-mail na nastavenie nového hesla. Otvor najnovšiu správu a pokračuj cez odkaz.')
+      if (error) {
+        const detail = error.message.toLowerCase()
+        const code = error.code?.toLowerCase() ?? ''
+        setAuthMessage(error.status === 429 || code.includes('rate_limit') || detail.includes('rate limit') || detail.includes('too many')
+          ? 'Supabase dosiahol limit odosielania e-mailov. Predvolený odosielateľ povoľuje iba 2 e-maily za hodinu pre celý projekt. Počkaj aspoň hodinu od posledného e-mailu a skús to iba raz.'
+          : code.includes('email_address_not_authorized') || detail.includes('email address not authorized')
+            ? 'Predvolený odosielateľ Supabase posiela iba na e-mailové adresy členov tímu projektu. Pre iné adresy treba nastaviť vlastný SMTP.'
+            : `Supabase e-mail neodoslal${error.status ? ` (HTTP ${error.status})` : ''}${error.code ? ` [${error.code}]` : ''}: ${error.message}`)
+      } else setAuthMessage('Poslali sme e-mail na nastavenie nového hesla. Otvor najnovšiu správu a pokračuj cez odkaz.')
     } catch {
       setAuthMessage('Supabase sa nepodarilo kontaktovať. Skús to znova.')
     } finally {
