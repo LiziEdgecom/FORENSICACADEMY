@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Activity, BookOpen, Check, ChevronDown, ChevronRight, Clock3, Download, FileText, Flame, FolderOpen, GraduationCap, LayoutDashboard, Menu, Pause, Play, Plus, Search, Shield, Target, TimerReset, Trash2, Upload, X } from 'lucide-react'
 import type { Lesson, Section } from './data'
 import { initialRoadmap, navItems } from './data'
@@ -26,7 +26,9 @@ export default function App() {
   const [authEmail, setAuthEmail] = useState(() => localStorage.getItem('fa27-auth-email') ?? '')
   const [authPassword, setAuthPassword] = useState('')
   const [newPassword, setNewPassword] = useState('')
-  const [recoveryMode, setRecoveryMode] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery')
+  const [recoveryMode, setRecoveryMode] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('type') === 'recovery' || new URLSearchParams(window.location.search).has('code'))
+  const [recoveryReady, setRecoveryReady] = useState(false)
+  const recoveryExpected = useRef(recoveryMode)
   const [authMessage, setAuthMessage] = useState('')
   const [authBusy, setAuthBusy] = useState(false)
   const [userEmail, setUserEmail] = useState<string | null>(null)
@@ -57,11 +59,12 @@ export default function App() {
       if (!active) return
       if (error) setAuthMessage('Pri overovaní prihlásenia nastala chyba. Obnov stránku a skús to znova.')
       setUserEmail(data.session?.user.email ?? null)
+      if (recoveryExpected.current) setRecoveryReady(true)
       if (data.session?.user.email) localStorage.removeItem('fa27-auth-email')
       setAuthReady(true)
     }).catch(() => { if (active) setAuthReady(true) })
     const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
-      if (event === 'PASSWORD_RECOVERY') setRecoveryMode(true)
+      if (event === 'PASSWORD_RECOVERY') { setRecoveryMode(true); setRecoveryReady(true) }
       setUserEmail(session?.user.email ?? null)
       if (session?.user.email) localStorage.removeItem('fa27-auth-email')
       setAuthReady(true)
@@ -137,10 +140,23 @@ export default function App() {
       setAuthMessage('Heslo musí mať aspoň 8 znakov.')
       return
     }
+    if (!userEmail) {
+      setAuthMessage('Odkaz na obnovu už nie je platný alebo neotvoril reláciu. Požiadaj o nový odkaz a otvor ho iba raz.')
+      return
+    }
     setAuthBusy(true)
     try {
       const { error } = await supabase.auth.updateUser({ password: newPassword })
-      if (error) setAuthMessage(error.message.toLowerCase().includes('different') ? 'Zadaj nové heslo, ktoré si doteraz nepoužil.' : 'Heslo sa nepodarilo uložiť. Požiadaj o nový odkaz na obnovu hesla.')
+      if (error) {
+        const detail = error.message.toLowerCase()
+        setAuthMessage(detail.includes('session missing') || detail.includes('session not found')
+          ? 'Odkaz na obnovu sa otvoril bez platnej relácie. Požiadaj o nový odkaz a otvor ho iba raz v tom istom prehliadači.'
+          : detail.includes('different')
+            ? 'Zadaj nové heslo, ktoré si doteraz nepoužil.'
+            : detail.includes('weak') || detail.includes('short')
+              ? 'Heslo je príliš slabé alebo krátke. Skús dlhšie heslo s aspoň 8 znakmi.'
+              : `Supabase heslo neuložil: ${error.message}`)
+      }
       else {
         setAuthMessage('Heslo je nastavené. Si prihlásený.')
         setRecoveryMode(false)
@@ -155,7 +171,9 @@ export default function App() {
 
   if (!authReady) return <main className="auth-screen"><section className="auth-card"><div className="brand-mark"><Shield size={22}/></div><p>Overujem zabezpečené prihlásenie…</p></section></main>
   if (!supabase || !userEmail || recoveryMode) return <main className="auth-screen"><section className="auth-card" aria-labelledby="auth-title"><div className="brand-mark"><Shield size={22}/></div><div className="eyebrow"><span className="live-dot"/> SÚKROMNÝ PRACOVNÝ PRIESTOR</div><h1 id="auth-title">Forensic <em>Academy</em></h1><p>{!supabase ? 'Prihlasovanie momentálne nie je dostupné. Konfigurácia Supabase chýba.' : recoveryMode ? 'Nastav si heslo k svojmu účtu.' : 'Prihlás sa do svojho súkromného účtu.'}</p>{supabase && <>
-    {recoveryMode ? <><label className="form-label">NOVÉ HESLO<input type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !authBusy) void updatePassword() }} placeholder="Aspoň 8 znakov"/></label><button className="primary-button auth-submit" disabled={authBusy || newPassword.length < 8} onClick={() => void updatePassword()}>{authBusy ? 'Ukladám…' : 'Nastaviť heslo'}</button></>
+    {recoveryMode && !recoveryReady ? <p className="form-hint" role="status">Overujem odkaz na obnovu hesla…</p>
+    : recoveryMode && !userEmail ? <><p className="form-hint" role="alert">Odkaz na obnovu už nie je platný alebo neotvoril reláciu.</p><label className="form-label">E-MAIL<input type="email" autoComplete="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="meno@example.sk"/></label><button className="primary-button auth-submit" disabled={authBusy || !authEmail.includes('@')} onClick={() => void sendPasswordReset()}>{authBusy ? 'Odosielam…' : 'Poslať nový odkaz na obnovu'}</button></>
+    : recoveryMode ? <><label className="form-label">NOVÉ HESLO<input type="password" autoComplete="new-password" value={newPassword} onChange={e => setNewPassword(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !authBusy) void updatePassword() }} placeholder="Aspoň 8 znakov"/></label><button className="primary-button auth-submit" disabled={authBusy || newPassword.length < 8} onClick={() => void updatePassword()}>{authBusy ? 'Ukladám…' : 'Nastaviť heslo'}</button></>
     : <><label className="form-label">E-MAIL<input type="email" autoComplete="email" value={authEmail} onChange={e => setAuthEmail(e.target.value)} placeholder="meno@example.sk"/></label><label className="form-label">HESLO<input type="password" autoComplete="current-password" value={authPassword} onChange={e => setAuthPassword(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !authBusy && authEmail.includes('@') && authPassword) void signIn() }} placeholder="Tvoje heslo"/></label><button className="primary-button auth-submit" disabled={authBusy || !authEmail.includes('@') || !authPassword} onClick={() => void signIn()}>{authBusy ? 'Prihlasujem…' : 'Prihlásiť sa'}</button><button type="button" className="auth-reset-button" disabled={authBusy || !authEmail.includes('@')} onClick={() => void sendPasswordReset()}>Zabudnuté heslo? Poslať odkaz na nastavenie</button></>}
     {authMessage && <p className="form-hint" role="status">{authMessage}</p>}<p className="auth-footnote">Prístup je dostupný iba pre vopred vytvorený účet. Odkaz na obnovu použi na nastavenie alebo zmenu hesla.</p></>}</section></main>
 
