@@ -23,6 +23,16 @@ V PowerShelli použite `Copy-Item .env.example .env.local`. Bez Supabase nastave
 
 Prihlásenie v MVP používa Supabase Auth magic link. Záznamy sa zatiaľ ukladajú lokálne aj po prihlásení; synchronizácia cloudových dát je naplánovaná ako ďalšie vydanie. `.env.local` je ignorovaný Gitom.
 
+## Mobilné pripomienky
+
+Na stránkach Prehľad a Nastavenia je karta „Denná pripomienka štúdia“. Na Androide klepnite na „Zapnúť pripomienky“ a povoľte systémový dotaz. Povolenie je viazané na zariadenie a prehliadač; zopakujte ho na každom požadovanom zariadení. Na iPhone je potrebný iOS 16.4+ a spustenie aplikácie pridanej na plochu. Tlačidlo „Poslať skúšobné upozornenie“ overí aj doručenie cez server, nie iba lokálne povolenie.
+
+Pripomienka na 60 minút štúdia sa odosiela denne o 18:00 v pásme `Europe/Bratislava`, vrátane zmeny letného času. Telefón potrebuje internet a povolené oznámenia. Režim Nerušiť a podmienky siete môžu doručenie oneskoriť. „Vypnúť na tomto zariadení“ odstráni jeho odber.
+
+Backend tvorí migrácia `20261209000000_push_reminders.sql`, Supabase Cron a Edge Function `study-push`. Odbery sú chránené RLS a dostupné iba serveru; používateľské operácie overujú Supabase JWT. Plánovač používa samostatné tajomstvo vo Vault. Zlyhané odoslania sa opakujú v okne 18:00–18:15, neplatné odbery sa odstraňujú. Oznámenie neobsahuje súkromné študijné záznamy.
+
+Pri novom nasadení vygenerujte VAPID pár a nastavte iba v Supabase Secrets `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY` a `STUDY_PUSH_CRON_SECRET` z rovnomennej konfigurácie vo Vault (`study_push_cron_secret`). Privátny kľúč nikdy nepatrí do Vite premenných ani Gitu. Existujúci VAPID pár nemeňte bez opätovného prihlásenia zariadení k odberu. Potom nasaďte `supabase functions deploy study-push --use-api`; vypnutá vstavaná JWT brána je nahradená explicitným overením používateľa alebo tajomstva plánovača vo funkcii. Verejná akcia `config` vracia iba verejný VAPID kľúč a čas.
+
 ## Skripty
 
 ```bash
