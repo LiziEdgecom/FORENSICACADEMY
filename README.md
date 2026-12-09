@@ -16,7 +16,7 @@ V PowerShelli použite `Copy-Item .env.example .env.local`. Bez Supabase nastave
 
 ## Supabase
 
-1. Doplňte URL projektu a `sb_publishable_...` kľúč do `.env.local` (premenná `VITE_SUPABASE_ANON_KEY`). Tieto hodnoty sú určené klientovi a prístup chráni RLS.
+1. Doplňte URL projektu a `sb_publishable_...` kľúč do `.env.local` (premenná `VITE_SUPABASE_PUBLISHABLE_KEY`). Rovnaké premenné nastavte vo Verceli pre Production a vytvorte nové nasadenie. Tieto hodnoty sú určené klientovi a prístup chráni RLS. Starší názov `VITE_SUPABASE_ANON_KEY` zostáva podporovaný, ale publishable premenná má prednosť. Chyba `Invalid API key` znamená, že treba overiť klientsky kľúč a URL projektu; zmena hesla používateľa ju nevyrieši.
 2. Nikdy nedávajte `sb_secret_...`, heslo databázy ani service-role kľúč do `.env`, frontendového kódu ani repozitára.
 3. Použite súbor `supabase/migrations/20261208000000_initial_schema.sql` cez Supabase SQL Editor alebo Supabase CLI.
 4. Pre prihlásenie e-mailovým odkazom povoľte Email provider a správne nastavte Site URL a Redirect URLs v Supabase Auth.
